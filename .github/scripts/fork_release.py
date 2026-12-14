@@ -13,6 +13,14 @@ import suite
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "GX-Swjtu/rustdesk"
 TAG = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-gx\.([1-9]\d*)")
+# Review new ffi.FFI methods on upstream merges, even when both sides build.
+ANDROID_CONTROLLER_JNI = {
+    "onAppStart", "initNativeP2p", "closeAllSessions", "setDocumentLogsEnabled",
+    "onAudioFrameUpdate", "setFrameRawEnable", "setClipboardManager", "onClipboardUpdate",
+}
+ANDROID_HOST_COMPONENTS = (
+    "MainService", "InputService", "BootReceiver", "FloatingWindowService", "PermissionRequestTransparentActivity",
+)
 
 
 def parse_tag(tag):
@@ -150,8 +158,7 @@ def verify_android_controller(apk, build_tools):
                  "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "POST_NOTIFICATIONS"):
         if "android.permission." + name in manifest:
             raise ValueError(f"{apk.name}: unexpected host permission {name}")
-    for component in ("MainService", "InputService", "BootReceiver", "FloatingWindowService",
-                      "PermissionRequestTransparentActivity"):
+    for component in ANDROID_HOST_COMPONENTS:
         if f".{component}\"" in manifest:
             raise ValueError(f"{apk.name}: unexpected host component {component}")
     with zipfile.ZipFile(apk) as package:
@@ -178,12 +185,10 @@ def verify_android_controller(apk, build_tools):
                 raise ValueError(f"{apk.name}: missing Rust library alongside {path}")
         for path in libraries:
             library = package.read(path)
-            for symbol in (b"startServer", b"startService", b"onVideoFrameUpdate", b"refreshScreen",
-                           b"setInputServiceOpen"):
-                if b"Java_ffi_FFI_" + symbol + b"\0" in library:
-                    raise ValueError(f"{apk.name}: {path} exports host JNI {symbol!r}")
-            if b"Java_ffi_FFI_initNativeP2p\0" not in library:
-                raise ValueError(f"{apk.name}: {path} missing native P2P initialization")
+            methods = {name.decode("ascii") for name in re.findall(rb"Java_ffi_FFI_(\w+)\0", library)}
+            if methods != ANDROID_CONTROLLER_JNI:
+                raise ValueError(f"{apk.name}: {path} unexpected JNI {sorted(methods - ANDROID_CONTROLLER_JNI)}, "
+                                 f"missing JNI {sorted(ANDROID_CONTROLLER_JNI - methods)}")
 
 
 def verify_apk(tag, apk):

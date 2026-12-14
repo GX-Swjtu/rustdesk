@@ -2,9 +2,11 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 from unittest.mock import patch
 
@@ -58,24 +60,51 @@ class ForkReleaseTests(unittest.TestCase):
             with patch.object(release, "verify_android_controller"), patch.object(release, "command", side_effect=[badging, ""]):
                 release.verify_apk(tag, Path("universal.apk"))
 
+    def test_android_controller_excludes_host_files_and_components(self):
+        app = release.ROOT / "flutter/android/app"
+        main = app / "src/main"
+        self.assertNotIn("upstreamHost", (app / "build.gradle").read_text(encoding="utf-8"))
+        for path in main.rglob("*.kt"):
+            self.assertNotIn(path.stem, release.ANDROID_HOST_COMPONENTS, f"Host source in main: {path}")
+        manifest = ET.parse(main / "AndroidManifest.xml")
+        components = [node.get("{http://schemas.android.com/apk/res/android}name")
+                      for node in manifest.findall("application/*")
+                      if node.tag in ("service", "receiver")
+                      and node.get("{http://schemas.android.com/tools}node") != "remove"]
+        self.assertEqual(components, [], "Review new Android services and receivers")
+
+    def test_android_controller_jni_after_upstream_merge(self):
+        # Only src/main calls belong in GxDesk. Calls in src/upstreamHost stay upstream-only.
+        kotlin = release.ROOT / "flutter/android/app/src/main/kotlin"
+        calls = {method for path in kotlin.rglob("*.kt")
+                 for method in re.findall(r"\bFFI\.(\w+)\s*\(", path.read_text(encoding="utf-8"))}
+        declarations = re.findall(r"\bexternal\s+fun\s+(\w+)", (kotlin / "ffi.kt").read_text(encoding="utf-8"))
+        rust = release.command("git", "grep", "-hE", r"fn[[:space:]]+Java_ffi_FFI_", "--", "src/*.rs", "libs/*.rs")
+        exports = re.findall(r"\bfn\s+Java_ffi_FFI_(\w+)", rust)
+        self.assertEqual(calls, release.ANDROID_CONTROLLER_JNI, "Review calls in src/main, excluding upstreamHost")
+        self.assertCountEqual(declarations, release.ANDROID_CONTROLLER_JNI, "Check ffi.kt declarations")
+        self.assertCountEqual(exports, release.ANDROID_CONTROLLER_JNI, "Check Rust JNI exports")
+
     def test_android_controller_checks_all_dex_files_and_native_libraries(self):
-        p2p = b"Java_ffi_FFI_initNativeP2p\0"
+        controller = b"".join(f"Java_ffi_FFI_{method}\0".encode() for method in release.ANDROID_CONTROLLER_JNI)
         registrant = b"Lio/flutter/plugins/GeneratedPluginRegistrant;"
         with tempfile.TemporaryDirectory() as directory:
             apk = Path(directory) / "universal.apk"
             for manifest, dex, native, error in [
-                ("", registrant, p2p, None),
-                ("", b"", p2p, "missing Flutter plugin registrant"),
-                ("android.permission.SYSTEM_ALERT_WINDOW", b"", p2p, "host permission"),
-                ("", b"Landroid/accessibilityservice/AccessibilityService;", p2p, "classes2.dex"),
-                ("", registrant, p2p + b"Java_ffi_FFI_startServer\0", "lib/x86_64"),
-                ("", registrant, p2p + b"Java_ffi_FFI_setInputServiceOpen\0", "lib/x86_64"),
+                ("", registrant, controller, None),
+                ("", b"", controller, "missing Flutter plugin registrant"),
+                ("android.permission.SYSTEM_ALERT_WINDOW", b"", controller, "host permission"),
+                ("", b"Landroid/accessibilityservice/AccessibilityService;", controller, "classes2.dex"),
+                ("", registrant, controller + b"Java_ffi_FFI_startServer\0", "lib/x86_64.*startServer"),
+                ("", registrant, controller + b"Java_ffi_FFI_setInputServiceOpen\0", "unexpected JNI.*setInputServiceOpen"),
+                ("", registrant, controller + b"Java_ffi_FFI_newHostMethod\0", "unexpected JNI.*newHostMethod"),
+                ("", registrant, controller.replace(b"Java_ffi_FFI_onAppStart\0", b""), "missing JNI.*onAppStart"),
             ]:
                 with self.subTest(error=error), patch.object(release, "command", return_value=manifest):
                     with zipfile.ZipFile(apk, "w") as package:
                         package.writestr("classes.dex", b"")
                         package.writestr("classes2.dex", dex)
-                        package.writestr("lib/arm64-v8a/librustdesk.so", p2p)
+                        package.writestr("lib/arm64-v8a/librustdesk.so", controller)
                         package.writestr("lib/x86_64/librustdesk.so", native)
                     if error:
                         with self.assertRaisesRegex(ValueError, error):

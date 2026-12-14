@@ -29,7 +29,11 @@ Android 安装包的名称为 GxDesk，应用 ID 为 `com.gxdesk.android`。Kotl
 
 Android 安装包仅支持从手机主动连接其他设备。合并上游时，录屏、无障碍输入、开机启动及悬浮窗的改动应落在 `flutter/android/app/src/upstreamHost/`。Gradle 的应用构建不使用这个目录。主动连接使用的麦克风、剪贴板、文件选择器和网络接口保留在 `src/main/`。
 
-发布检查会读取每个 ABI 和通用 APK 的合并清单、DEX 和 Rust 动态库。上游新增 Android 服务、权限或 JNI 导出时，请核对它们是否属于主控功能，并同步检查规则。
+合并时让 Git 跟踪被控专用文件的重命名。`upstreamHost` 内保留上游原文和相对路径，新增的被控专用文件也按相同规则移入。用 `git diff --find-renames=100% --name-status 1.5.5 -- flutter/android/app/src` 核对，版本号换成本次合并的上游标签。这些文件通常应显示为 `R100`。共享文件逐项合并，避免整份选用某一侧，防止丢失上游对主控功能的修复。
+
+在仓库根目录执行 `python -m unittest discover -s .github/scripts -p 'test_fork_release.py' -k android_controller` 可快速核对主控 JNI。先看 `src/main` 的实际调用，再核对 Kotlin 声明和 Rust 导出。确认新接口用于主控后，同步更新 [主控接口清单](../.github/scripts/fork_release.py) 中的 `ANDROID_CONTROLLER_JNI`。例如 1.5.5 的文档日志需要 `setDocumentLogsEnabled`，只有被控服务调用的 `setInputServiceOpen` 留在编译范围外。
+
+Fork CI 和发布前检查还会核对被控文件及清单中的服务和广播接收器。发布时逐个检查各架构和通用 APK 的合并清单、DEX 和 Rust 动态库，报告新增或缺失的 JNI 名称。
 
 本地打 Android 测试包时，在 `flutter/` 目录确认 `flutter pub get` 成功，再执行 `flutter build apk --release`。Flutter 会生成 Android 插件注册类。跳过失败的依赖准备、直接执行 Gradle 可能产出可安装但启动黑屏的 APK。发布检查也会检查最终 DEX 中的注册类。
 
