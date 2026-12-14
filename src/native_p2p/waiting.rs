@@ -59,6 +59,20 @@ fn bounded_push(queue: &mut VecDeque<Value>, value: Value, limit: usize) {
     if queue.len() == limit { queue.pop_front(); }
     queue.push_back(value);
 }
+fn stage_times(snapshot: &Snapshot, mut end_ms: u64) -> Vec<Value> {
+    // The event clock is relative to the flow, not the start of this round.
+    let mut times = Vec::new();
+    for event in snapshot.events.iter().rev() {
+        if event["round"] != snapshot.round { break; }
+        let (Some(stage), Some(start)) = (event["stage"].as_str(), event["ms"].as_u64()) else { continue; };
+        if stage != "authenticated" {
+            times.push(json!({ "stage": stage, "elapsed_ms": end_ms.saturating_sub(start) }));
+        }
+        end_ms = start;
+    }
+    times.reverse();
+    times
+}
 fn network(candidates: &p2p::candidates::Candidates) -> Value {
     json!({ "candidates": candidates, "profile": p2p::strategy::classify(candidates).ok(),
         "prediction_evidence": p2p::strategy::classify(candidates).map(|p| p.predictable).unwrap_or(false) })
@@ -225,7 +239,9 @@ impl Flow {
             if let Some(peer) = reason.peer { state.snapshot.peer = network(&peer); }
             state.snapshot.reason = Some(reason.message);
         } else { state.snapshot.reason = Some(safe); }
+        let timings = stage_times(&state.snapshot, self.started.elapsed().as_millis() as u64);
         let summary = json!({"round": state.snapshot.round, "elapsed_ms": state.round_start.elapsed().as_millis() as u64,
+            "stages": timings, "failed_stage": (state.choice == Choice::Pending).then_some(&state.snapshot.stage),
             "reason": state.snapshot.reason, "strategy": state.snapshot.strategy, "probes": state.snapshot.probes});
         bounded_push(&mut state.snapshot.rounds, summary, 20);
         if state.choice == Choice::Pending {
@@ -246,6 +262,7 @@ impl Flow {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hbb_common::tokio;
 
     #[test]
     fn late_results_and_old_generations_cannot_change_a_new_round_or_window() {
@@ -307,6 +324,26 @@ mod tests {
             "native server key mismatch", "native target identity mismatch", "native UDP has no eligible WAN strategy after LAN probe"] {
             assert!(terminal_reason(terminal));
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn diagnostics_time_each_stage_and_identify_the_failure_within_one_round() {
+        let flow = Context::default().begin(None);
+        for _ in 0..2 {
+            tokio::time::advance(Duration::from_secs(5)).await;
+            let (_, observer) = flow.start_round();
+            for (stage, ms) in [("network", 150), ("exits", 35), ("peer", 700)] {
+                p2p::progress::report(&observer, Progress::Stage(stage));
+                tokio::time::advance(Duration::from_millis(ms)).await;
+            }
+            flow.finish_round("peer timed out", false);
+        }
+        let snapshot = flow.snapshot();
+        let last = snapshot.rounds.back().unwrap();
+        assert_eq!(last["failed_stage"], "peer");
+        assert_eq!(last["stages"], json!([
+            {"stage":"network","elapsed_ms":150}, {"stage":"exits","elapsed_ms":35}, {"stage":"peer","elapsed_ms":700}
+        ]));
     }
 
     #[test]

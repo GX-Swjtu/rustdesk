@@ -165,6 +165,7 @@ class _NativeP2pWaitingState extends State<NativeP2pWaiting>
         'slot': 'Waiting for another P2P attempt to finish',
         'prepare': 'Preparing P2P session',
         'network': 'Discovering UDP mappings',
+        'exits': 'Public exits',
         'peer': 'Waiting for peer candidates',
         'probe': 'Probing P2P strategy',
         'kcp': 'Establishing KCP',
@@ -490,6 +491,17 @@ class _NativeP2pWaitingState extends State<NativeP2pWaiting>
               ]),
               const SizedBox(height: 6),
               Text(mode(data(round['strategy'])), style: small),
+              for (final timing in items(round['stages']).whereType<Map>())
+                if (timing['stage'] is String && timing['elapsed_ms'] is num)
+                  Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                          '${stageText(timing['stage'])} · ${timing['elapsed_ms']} ms'
+                          '${round['failed_stage'] == timing['stage'] ? ' · ${tr('Failed')}' : ''}',
+                          style: round['failed_stage'] == timing['stage']
+                              ? small.copyWith(
+                                  color: Theme.of(context).colorScheme.error)
+                              : small)),
               const SizedBox(height: 6),
               Text(reason(round['reason'])),
               if (round['reason'] != null)
@@ -526,6 +538,7 @@ class _NativeP2pWaitingState extends State<NativeP2pWaiting>
     final index = const {
           'prepare': 0,
           'network': 1,
+          'exits': 1,
           'peer': 1,
           'probe': 2,
           'kcp': 2,

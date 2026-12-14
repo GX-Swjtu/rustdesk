@@ -249,6 +249,34 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('history separates STUN from exit checks and highlights failure',
+      (tester) async {
+    final current = flow()
+      ..['rounds'] = [
+        {
+          'round': 3,
+          'elapsed_ms': 1180,
+          'failed_stage': 'peer',
+          'reason': 'peer timed out',
+          'stages': [
+            {'stage': 'network', 'elapsed_ms': 150},
+            {'stage': 'exits', 'elapsed_ms': 30},
+            {'stage': 'peer', 'elapsed_ms': 1000},
+          ]
+        }
+      ];
+    await tester.pumpWidget(page(read: () async => jsonEncode([current])));
+    await tester.pump();
+    await press(tester, 'details-1');
+    await press(tester, 'tab-1-2');
+    expect(find.text('Discovering UDP mappings · 150 ms'), findsOneWidget);
+    expect(find.text('Public exits · 30 ms'), findsOneWidget);
+    final failed = find.text('Waiting for peer candidates · 1000 ms · Failed');
+    expect(tester.widget<Text>(failed).style!.color,
+        Theme.of(tester.element(failed)).colorScheme.error);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
       'network evidence, unknowns, structured strategy and reading position',
       (tester) async {

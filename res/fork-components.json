@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "common_repository": "GX-Swjtu/hbb_common",
-  "client_common": "0a88c070c5aced82f4ea043498126f4ffb07bc24",
+  "client_common": "23d8f8c9e3ce314d1bd3a94d5c17b78fab916643",
   "server": {
     "repository": "GX-Swjtu/rustdesk-server",
     "commit": "23d2fb575cc1d7555668d5aa46cb3f3f3a6aac90",
