@@ -71,6 +71,86 @@ const SUPPORTED_FORMATS: &[ClipboardFormat] = &[
     ClipboardFormat::Special(RUSTDESK_CLIPBOARD_OWNER_FORMAT),
 ];
 
+// Don't request delayed bitmap previews alongside editable WPS cells. Filter
+// before arboard reads the data, leaving image-only copies and screenshots alone.
+#[cfg(windows)]
+fn windows_read_formats() -> &'static [ClipboardFormat<'static>] {
+    use winapi::um::winuser::{
+        GetClipboardOwner, GetWindowThreadProcessId, IsClipboardFormatAvailable,
+        RegisterClipboardFormatW, CF_UNICODETEXT,
+    };
+    let mut pid = 0;
+    unsafe {
+        if IsClipboardFormatAvailable(CF_UNICODETEXT) == 0 {
+            return SUPPORTED_FORMATS;
+        }
+        let owner = GetClipboardOwner();
+        if owner.is_null() || GetWindowThreadProcessId(owner, &mut pid) == 0 {
+            return SUPPORTED_FORMATS;
+        }
+    }
+    let Ok(path) = crate::platform::get_process_executable_path(pid) else {
+        return SUPPORTED_FORMATS;
+    };
+    let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+        return SUPPORTED_FORMATS;
+    };
+    windows_text_formats(name, |format| {
+        let wide: Vec<_> = format.encode_utf16().chain(Some(0)).collect();
+        unsafe {
+            let id = RegisterClipboardFormatW(wide.as_ptr());
+            id != 0 && IsClipboardFormatAvailable(id) != 0
+        }
+    })
+}
+
+#[cfg(windows)]
+fn windows_text_formats(
+    owner: &str,
+    has_format: impl Fn(&str) -> bool,
+) -> &'static [ClipboardFormat<'static>] {
+    // The unified WPS process also hosts non-spreadsheet documents.
+    if owner.eq_ignore_ascii_case("et.exe")
+        || (owner.eq_ignore_ascii_case("wps.exe")
+            && ["Biff8", "Biff12", CLIPBOARD_FORMAT_EXCEL_XML_SPREADSHEET]
+                .into_iter()
+                .any(has_format))
+    {
+        return &[
+            ClipboardFormat::Text,
+            ClipboardFormat::Html,
+            ClipboardFormat::Rtf,
+            ClipboardFormat::Special(CLIPBOARD_FORMAT_EXCEL_XML_SPREADSHEET),
+            ClipboardFormat::Special(RUSTDESK_CLIPBOARD_OWNER_FORMAT),
+        ];
+    }
+    SUPPORTED_FORMATS
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::{windows_text_formats, ClipboardFormat};
+
+    #[test]
+    fn wps_cells_keep_editable_formats_without_requesting_previews() {
+        for formats in [
+            windows_text_formats("ET.EXE", |_| false),
+            windows_text_formats("wps.exe", |f| f == "Biff8"),
+        ] {
+            assert!(formats.iter().any(|f| matches!(f, ClipboardFormat::Text)));
+            assert!(formats.iter().any(|f| matches!(f, ClipboardFormat::Html)));
+            assert!(!formats.iter().any(|f| matches!(
+                f,
+                ClipboardFormat::ImageRgba | ClipboardFormat::ImagePng | ClipboardFormat::ImageSvg
+            )));
+        }
+        for owner in ["wps.exe", "excel.exe", "example.exe"] {
+            let formats = windows_text_formats(owner, |_| owner == "excel.exe");
+            assert!(formats.iter().any(|f| matches!(f, ClipboardFormat::ImagePng)));
+        }
+    }
+}
+
 #[cfg(not(target_os = "android"))]
 pub fn check_clipboard(
     ctx: &mut Option<ClipboardContext>,
@@ -390,7 +470,11 @@ impl ClipboardContext {
     }
 
     pub fn get(&mut self, side: ClipboardSide, force: bool) -> ResultType<Vec<ClipboardData>> {
-        let data = self.get_formats_filter(SUPPORTED_FORMATS, side, force)?;
+        #[cfg(windows)]
+        let formats = windows_read_formats();
+        #[cfg(not(windows))]
+        let formats = SUPPORTED_FORMATS;
+        let data = self.get_formats_filter(formats, side, force)?;
         // We have a separate service named `file-clipboard` to handle file copy-paste.
         // We need to read the file urls because file copy may set the other clipboard formats such as text.
         #[cfg(feature = "unix-file-copy-paste")]
