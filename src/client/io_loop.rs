@@ -25,6 +25,7 @@ const WEBRTC_SUSPECT_GRACE: Duration = Duration::from_secs(3);
 // KCP gets no such hint, only how long since a packet arrived; its endpoint pings an idle peer
 // about every 2s, so this is several missed pings, and matches the 8s WebRTC arrives at.
 const KCP_PEER_SILENCE_LIMIT: Duration = Duration::from_secs(8);
+
 #[cfg(feature = "unix-file-copy-paste")]
 use crate::{clipboard::try_empty_clipboard_files, clipboard_file::unix_file_clip};
 use base::{
@@ -70,6 +71,22 @@ use std::{
         Arc, RwLock,
     },
 };
+
+// Android may suspend network delivery while the controller is off screen.
+// Allow queued packets and a fresh ping before using the fast disconnect
+// detector. Socket errors and the 30s receive watchdog still apply.
+#[cfg(target_os = "android")]
+static ANDROID_RESUME_GRACE: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+
+#[cfg(target_os = "android")]
+pub(crate) fn set_android_activity_visible(visible: bool) {
+    let mut until = ANDROID_RESUME_GRACE.lock().unwrap();
+    if !visible {
+        *until = Some(Instant::now() + SEC30);
+    } else if let Some(deadline) = until.as_mut() {
+        *deadline = (*deadline).min(Instant::now() + Duration::from_secs(3));
+    }
+}
 
 pub struct Remote<T: InvokeUiSession> {
     handler: Session<T>,
@@ -375,6 +392,12 @@ impl<T: InvokeUiSession> Remote<T> {
                                     .as_ref()
                                     .and_then(|k| k.peer_silent_for())
                                     .map_or(false, |silent| silent >= KCP_PEER_SILENCE_LIMIT);
+                            #[cfg(target_os = "android")]
+                            if peer_gone && ANDROID_RESUME_GRACE.lock().unwrap()
+                                .is_some_and(|until| Instant::now() < until)
+                            {
+                                peer_gone = false;
+                            }
                             if peer_gone {
                                 log::info!("Peer stopped answering, reconnecting");
                                 #[cfg(feature = "flutter")]

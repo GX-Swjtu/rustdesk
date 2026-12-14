@@ -198,6 +198,16 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        FFI.setActivityVisible(true)
+    }
+
+    override fun onStop() {
+        FFI.setActivityVisible(false)
+        super.onStop()
+    }
+
     override fun onDestroy() {
         documentPicker.close()
         Log.e(logTag, "onDestroy")

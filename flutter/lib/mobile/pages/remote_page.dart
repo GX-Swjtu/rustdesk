@@ -226,7 +226,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (isAndroid && state == AppLifecycleState.paused) {
+      gFFI.ffiModel.onAndroidRemotePause();
+    }
     if (state == AppLifecycleState.resumed) {
+      if (isAndroid) gFFI.ffiModel.onAndroidRemoteResume();
       trySyncClipboard();
     }
   }

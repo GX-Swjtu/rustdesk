@@ -126,6 +126,8 @@ class FfiModel with ChangeNotifier {
   DateTime? _offlineReconnectStartTime;
   bool _androidDocumentPickerActive = false;
   bool _androidDocumentPickerInterruptedConnection = false;
+  bool _androidRemotePaused = false;
+  bool _retryOnResume = false;
   bool _viewOnly = false;
   bool _showMyCursor = false;
   WeakReference<FFI> parent;
@@ -260,6 +262,8 @@ class FfiModel with ChangeNotifier {
     _timer = null;
     _androidDocumentPickerActive = false;
     _androidDocumentPickerInterruptedConnection = false;
+    _androidRemotePaused = false;
+    _retryOnResume = false;
     resetRestartReconnectState();
     clearPermissions();
     waitForImageTimer?.cancel();
@@ -919,6 +923,27 @@ class FfiModel with ChangeNotifier {
       return;
     }
 
+    if (_androidRemotePaused && _pi.isSet.isTrue) {
+      // Only defer transport retries. Explicit disconnects and authentication
+      // errors must still reach the normal dialog flow.
+      _retryOnResume = (type == 'restarting-show' && title == 'Connecting...') ||
+          (type == 'relay-hint' && title == 'Connection Error') ||
+          (type == 'error' &&
+              title == 'Connection Error' &&
+              (evt['hasRetry'] == 'true' ||
+                  text == 'Remote desktop is offline' ||
+                  text == 'Failed to connect to rendezvous server' ||
+                  text == 'Failed to connect via rendezvous server' ||
+                  text == 'Failed to connect to relay server' ||
+                  (text is String &&
+                      text.startsWith('Failed to connect via relay server:'))));
+      if (_retryOnResume) {
+        _timer?.cancel();
+        _timer = null;
+        return;
+      }
+    }
+
     // Disable relative mouse mode on any error-type message to ensure cursor is released.
     // This includes connection errors, session-ending messages, elevation errors, etc.
     // Safety: releasing pointer lock on errors prevents the user from being stuck.
@@ -994,6 +1019,27 @@ class FfiModel with ChangeNotifier {
   void resetRestartReconnectState() {
     _restartReconnectDelayTimer?.cancel();
     _restartReconnectDelayTimer = null;
+  }
+
+  void onAndroidRemotePause() {
+    _androidRemotePaused = true;
+  }
+
+  void onAndroidRemoteResume() {
+    if (!_androidRemotePaused) return;
+    _androidRemotePaused = false;
+    final retry = _retryOnResume;
+    _retryOnResume = false;
+    final ffi = parent.target;
+    if (ffi == null || ffi.closed || _androidDocumentPickerActive) return;
+    if (retry) {
+      _reconnects = 1;
+      reconnect(ffi.dialogManager, sessionId, false);
+    } else if (_pi.isSet.isTrue &&
+        _pi.displays.isNotEmpty &&
+        _timer?.isActive != true) {
+      sessionRefreshVideo(sessionId, _pi);
+    }
   }
 
   void beginAndroidDocumentPicker() {
@@ -1109,6 +1155,10 @@ class FfiModel with ChangeNotifier {
     _timer?.cancel();
     if (hasRetry) {
       _timer = Timer(Duration(seconds: _reconnects), () {
+        if (_androidRemotePaused && _pi.isSet.isTrue) {
+          _retryOnResume = true;
+          return;
+        }
         reconnect(dialogManager, sessionId, false);
       });
       _reconnects *= 2;
@@ -1469,6 +1519,11 @@ class FfiModel with ChangeNotifier {
             () => parent.target?._applyPendingMonitorRestore());
       }
       if (displays.isNotEmpty) {
+        if (isAndroid) {
+          _timer?.cancel();
+          _timer = null;
+          _retryOnResume = false;
+        }
         _reconnects = 1;
         _offlineReconnectStartTime = null;
         resetRestartReconnectState();

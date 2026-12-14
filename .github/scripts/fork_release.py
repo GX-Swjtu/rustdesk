@@ -15,7 +15,7 @@ REPO = "GX-Swjtu/rustdesk"
 TAG = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-gx\.([1-9]\d*)")
 # Review new ffi.FFI methods on upstream merges, even when both sides build.
 ANDROID_CONTROLLER_JNI = {
-    "onAppStart", "initNativeP2p", "closeAllSessions", "setDocumentLogsEnabled",
+    "onAppStart", "initNativeP2p", "closeAllSessions", "setActivityVisible", "setDocumentLogsEnabled",
     "onAudioFrameUpdate", "setFrameRawEnable", "setClipboardManager", "onClipboardUpdate",
 }
 ANDROID_HOST_COMPONENTS = (

@@ -16,6 +16,7 @@ object FFI {
     external fun setClipboardManager(clipboardManager: RdClipboardManager)
     external fun onAudioFrameUpdate(buf: ByteBuffer)
     external fun closeAllSessions()
+    external fun setActivityVisible(visible: Boolean)
     external fun initNativeP2p(ctx: Context)
     @androidx.annotation.Keep
     fun nativeP2pInterfaces(ctx: Context): String =

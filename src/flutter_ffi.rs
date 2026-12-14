@@ -3062,6 +3062,15 @@ mod android_activity {
     use hbb_common::log;
     use jni::{objects::JClass, JNIEnv};
 
+    #[no_mangle]
+    pub extern "system" fn Java_ffi_FFI_setActivityVisible(
+        _env: JNIEnv,
+        _instance: jni::objects::JObject,
+        visible: jni::sys::jboolean,
+    ) {
+        crate::client::io_loop::set_android_activity_visible(visible != jni::sys::JNI_FALSE);
+    }
+
     /// Close outgoing sessions when the UI goes away but the process may not,
     /// so a session cannot outlive the UI that is able to close it.
     #[no_mangle]
