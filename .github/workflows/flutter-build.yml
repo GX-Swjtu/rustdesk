@@ -449,13 +449,13 @@ jobs:
               Write-Host "Ingore the printer driver error."
           }
 
-      - name: Test fork update and native P2P integration
+      - name: Test fork updates, native P2P and Windows clipboard handling
         if: inputs.fork-release != '' && matrix.job.arch == 'x86_64'
         run: |
           cargo test --locked --release -p rustdesk-native-p2p --lib
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Integration tests share process-wide settings and the native attempt semaphore.
-          foreach ($filter in @('fork_update::tests', 'native_p2p', 'port_forward', 'self_connection')) {
+          foreach ($filter in @('fork_update::tests', 'native_p2p', 'port_forward', 'self_connection', 'clipboard::windows_tests::', 'clipboard::wps::tests::')) {
             cargo test --locked --release --lib --features flutter,hwcodec $filter -- --test-threads=1
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
