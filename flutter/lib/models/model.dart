@@ -339,6 +339,8 @@ class FfiModel with ChangeNotifier {
       var name = evt['name'];
       if (name == 'msgbox') {
         handleMsgBox(evt, sessionId, peerId);
+      } else if (isAndroid && name == 'remote_session_disconnected') {
+        await parent.target?.invokeMethod('remote_session_stop');
       } else if (name == 'close_connection') {
         closeConnection(id: peerId);
       } else if (name == 'toast') {
@@ -1019,6 +1021,17 @@ class FfiModel with ChangeNotifier {
   void resetRestartReconnectState() {
     _restartReconnectDelayTimer?.cancel();
     _restartReconnectDelayTimer = null;
+  }
+
+  void onAndroidRemoteFirstImage() {
+    final ffi = parent.target;
+    if (ffi == null ||
+        ffi.closed ||
+        ffi.connType != ConnType.defaultConn ||
+        !mainGetLocalBoolOptionSync(kOptionAndroidKeepRemoteSession)) {
+      return;
+    }
+    unawaited(ffi.invokeMethod('remote_session_start', ffi.sessionId.toString()));
   }
 
   void onAndroidRemotePause() {
@@ -4409,6 +4422,8 @@ class FFI {
     }
     if (ffiModel.waitForFirstImage.value == true) {
       ffiModel.waitForFirstImage.value = false;
+      // Dispatch before awaiting layout so a disconnect cannot overtake start.
+      if (isAndroid) ffiModel.onAndroidRemoteFirstImage();
       ffiModel.cancelPendingRestoreTimer();
       ffiModel.resetRestartReconnectState();
       dialogManager.dismissAll();

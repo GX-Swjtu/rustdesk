@@ -26,6 +26,7 @@ import java.io.FileOutputStream
 
 class MainActivity : FlutterActivity() {
     companion object {
+        private const val REQ_NOTIFICATIONS = 402
         var flutterMethodChannel: MethodChannel? = null
         private var _rdClipboardManager: RdClipboardManager? = null
         val rdClipboardManager: RdClipboardManager?
@@ -56,6 +57,8 @@ class MainActivity : FlutterActivity() {
 
     private val audioRecordHandle = AudioRecordHandle(this)
     private var microphonePermissionResult: MethodChannel.Result? = null
+    private var remoteSession: String? = null
+    private var resumed = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -203,12 +206,45 @@ class MainActivity : FlutterActivity() {
         FFI.setActivityVisible(true)
     }
 
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        ensureRemoteNotification()
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
+    }
+
+    private fun ensureRemoteNotification() {
+        val id = remoteSession ?: return
+        if (!resumed || isFinishing || isDestroyed) return
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            val prefs = getPreferences(MODE_PRIVATE)
+            if (!prefs.getBoolean("asked_session_notifications", false)) {
+                prefs.edit().putBoolean("asked_session_notifications", true).apply()
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
+            }
+            return
+        }
+        if (RemoteSessionService.start(this, id)) remoteSession = null
+    }
+
+    private fun stopRemoteNotification() {
+        remoteSession = null
+        RemoteSessionService.stop(this)
+    }
+
     override fun onStop() {
         FFI.setActivityVisible(false)
         super.onStop()
     }
 
     override fun onDestroy() {
+        stopRemoteNotification()
         documentPicker.close()
         Log.e(logTag, "onDestroy")
         if (isFinishing) {
@@ -225,6 +261,15 @@ class MainActivity : FlutterActivity() {
             if (documentPicker.handle(call, result)) return@setMethodCallHandler
             // make sure result will be invoked, otherwise flutter will await forever
             when (call.method) {
+                "remote_session_start" -> {
+                    remoteSession = call.arguments as String
+                    ensureRemoteNotification()
+                    result.success(true)
+                }
+                "remote_session_stop" -> {
+                    stopRemoteNotification()
+                    result.success(true)
+                }
                 "enable_soft_keyboard" -> {
                     // https://blog.csdn.net/hanye2020/article/details/105553780
                     if (call.arguments as Boolean) {
@@ -742,7 +787,11 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_MICROPHONE) {
+        if (requestCode == REQ_NOTIFICATIONS) {
+            if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                ensureRemoteNotification()
+            }
+        } else if (requestCode == REQ_MICROPHONE) {
             microphonePermissionResult?.success(grantResults.firstOrNull() ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED)
             microphonePermissionResult = null

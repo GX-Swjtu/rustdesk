@@ -1,4 +1,5 @@
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/generated_bridge.dart' hide Display;
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -6,6 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _Binding extends Fake implements RustdeskImpl {
   int refreshes = 0;
+  String keepSession = '';
+
+  @override
+  String mainGetLocalOption({required String key, dynamic hint}) {
+    expect(key, kOptionAndroidKeepRemoteSession);
+    return keepSession;
+  }
 
   @override
   Future<void> sessionRefresh(
@@ -23,6 +31,16 @@ class _Session extends Fake implements FFI {
   final dialogManager = OverlayDialogManager();
   @override
   bool closed = false;
+  @override
+  var connType = ConnType.defaultConn;
+  final starts = <String>[];
+
+  @override
+  Future<bool> invokeMethod(String method, [dynamic arguments]) async {
+    expect(method, 'remote_session_start');
+    starts.add(arguments as String);
+    return true;
+  }
 }
 
 class _Model extends FfiModel {
@@ -38,6 +56,24 @@ class _Model extends FfiModel {
 }
 
 void main() {
+  test('only an active outgoing desktop starts the service by default', () {
+    final binding = _Binding();
+    platformFFI.setBindingForTesting(binding);
+    final session = _Session();
+    final model = _Model(session);
+    model.onAndroidRemoteFirstImage();
+    expect(session.starts, [session.sessionId.toString()]);
+    binding.keepSession = 'N';
+    model.onAndroidRemoteFirstImage();
+    binding.keepSession = 'Y';
+    session.connType = ConnType.viewCamera;
+    model.onAndroidRemoteFirstImage();
+    session.connType = ConnType.defaultConn;
+    session.closed = true;
+    model.onAndroidRemoteFirstImage();
+    expect(session.starts, hasLength(1));
+  });
+
   testWidgets(
       'resume refreshes a live Android session and retries a lost session only once',
       (tester) async {

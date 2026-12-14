@@ -29,6 +29,10 @@ Android 安装包的名称为 GxDesk，应用 ID 为 `com.gxdesk.android`。Kotl
 
 Android 安装包仅支持从手机主动连接其他设备。合并上游时，录屏、无障碍输入、开机启动及悬浮窗的改动应落在 `flutter/android/app/src/upstreamHost/`。Gradle 的应用构建不使用这个目录。主动连接使用的麦克风、剪贴板、文件选择器和网络接口保留在 `src/main/`。
 
+“设置”中的“保持 GxDesk 后台服务”默认开启。手机主动连接远程桌面并收到第一帧后，应用会在前台启动 `RemoteSessionService`，通过通知提供返回和断开连接的入口。退出远控、网络连接断开或从最近任务划掉应用时停止服务。关闭开关、禁用通知或拒绝通知权限时，仍可使用原有的切回恢复逻辑。Android 13 及以上首次连接会请求一次通知权限，拒绝后可在系统设置中允许 GxDesk 发送通知。
+
+发布清单仅允许 `connectedDevice` 类型的前台服务。它使用 `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_CONNECTED_DEVICE` 和 `CHANGE_NETWORK_STATE`，通知使用 `POST_NOTIFICATIONS`。该服务不更改网络设置，也不请求忽略电池优化。验收时分别检查通知断开、远端断开、拒绝通知和关闭开关，确认没有残留通知或自动重连。
+
 合并时让 Git 跟踪被控专用文件的重命名。`upstreamHost` 内保留上游原文和相对路径，新增的被控专用文件也按相同规则移入。用 `git diff --find-renames=100% --name-status 1.5.5 -- flutter/android/app/src` 核对，版本号换成本次合并的上游标签。这些文件通常应显示为 `R100`。共享文件逐项合并，避免整份选用某一侧，防止丢失上游对主控功能的修复。
 
 在仓库根目录执行 `python -m unittest discover -s .github/scripts -p 'test_fork_release.py' -k android_controller` 可快速核对主控 JNI。先看 `src/main` 的实际调用，再核对 Kotlin 声明和 Rust 导出。确认新接口用于主控后，同步更新 [主控接口清单](../.github/scripts/fork_release.py) 中的 `ANDROID_CONTROLLER_JNI`。例如 1.5.5 的文档日志需要 `setDocumentLogsEnabled`，只有被控服务调用的 `setInputServiceOpen` 留在编译范围外。

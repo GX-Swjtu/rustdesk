@@ -109,6 +109,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
   var _isUsingPublicServer = false;
   var _allowAskForNoteAtEndOfConnection = false;
   var _preventSleepWhileConnected = true;
+  var _keepRemoteSession = true;
 
   _SettingsState() {
     _enableAbr = option2bool(
@@ -155,6 +156,10 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
         mainGetLocalBoolOptionSync(kOptionAllowAskForNoteAtEndOfConnection);
     _preventSleepWhileConnected =
         mainGetLocalBoolOptionSync(kOptionKeepAwakeDuringOutgoingSessions);
+    if (isAndroid) {
+      _keepRemoteSession =
+          mainGetLocalBoolOptionSync(kOptionAndroidKeepRemoteSession);
+    }
     _showTerminalExtraKeys =
         mainGetLocalBoolOptionSync(kOptionEnableShowTerminalExtraKeys);
   }
@@ -981,6 +986,21 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 setState(() {
                   _preventSleepWhileConnected = v;
                 });
+              },
+            ),
+          if (isAndroid && !incomingOnly && !disabledSettings)
+            SettingsTile.switchTile(
+              title: Text(translate('Keep RustDesk background service')
+                  .replaceAll('RustDesk', 'GxDesk')),
+              description: Text(translate('Control Remote Desktop')),
+              initialValue: _keepRemoteSession,
+              onToggle: (enabled) async {
+                await mainSetLocalBoolOption(
+                    kOptionAndroidKeepRemoteSession, enabled);
+                if (mounted) setState(() => _keepRemoteSession = enabled);
+                if (!enabled) {
+                  await gFFI.invokeMethod('remote_session_stop');
+                }
               },
             ),
         ]),

@@ -497,6 +497,22 @@ impl<T: InvokeUiSession> Remote<T> {
 
         #[cfg(not(target_os = "ios"))]
         if self.handler.is_default() && _set_disconnected_ok {
+            // A remote disconnect can leave the page open for a retry. Stop
+            // its notification even in that case, but never a newer session's.
+            #[cfg(all(target_os = "android", feature = "flutter"))]
+            if let Some(session) = crate::flutter::sessions::get_session_by_peer_id(
+                self.handler.get_id(),
+                ConnType::DEFAULT_CONN,
+            ) {
+                if Arc::ptr_eq(
+                    &session.connection_round_state,
+                    &self.handler.connection_round_state,
+                ) {
+                    session
+                        .ui_handler
+                        .push_event::<&str>("remote_session_disconnected", &[], &[]);
+                }
+            }
             // Other sessions may keep the listener running after this one disconnects.
             #[cfg(feature = "flutter")]
             crate::flutter::update_text_clipboard_required();

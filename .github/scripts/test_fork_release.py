@@ -71,7 +71,12 @@ class ForkReleaseTests(unittest.TestCase):
                       for node in manifest.findall("application/*")
                       if node.tag in ("service", "receiver")
                       and node.get("{http://schemas.android.com/tools}node") != "remove"]
-        self.assertEqual(components, [], "Review new Android services and receivers")
+        self.assertEqual(components, [".RemoteSessionService"], "Review new Android services and receivers")
+        service = manifest.find("application/service")
+        android = "{http://schemas.android.com/apk/res/android}"
+        self.assertEqual(service.get(android + "foregroundServiceType"), "connectedDevice")
+        self.assertEqual(service.get(android + "exported"), "false")
+        self.assertEqual(service.get(android + "stopWithTask"), "true")
 
     def test_android_controller_jni_after_upstream_merge(self):
         # Only src/main calls belong in GxDesk. Calls in src/upstreamHost stay upstream-only.
@@ -88,12 +93,18 @@ class ForkReleaseTests(unittest.TestCase):
     def test_android_controller_checks_all_dex_files_and_native_libraries(self):
         controller = b"".join(f"Java_ffi_FFI_{method} T 100 4\n".encode() for method in release.ANDROID_CONTROLLER_JNI)
         registrant = b"Lio/flutter/plugins/GeneratedPluginRegistrant;"
+        session = ('android.permission.FOREGROUND_SERVICE android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE '
+                   'android.permission.POST_NOTIFICATIONS android.permission.CHANGE_NETWORK_STATE '
+                   'com.carriez.flutter_hbb.RemoteSessionService" ')
         with tempfile.TemporaryDirectory() as directory:
             apk = Path(directory) / "universal.apk"
             for manifest, dex, native, error in [
                 ("", registrant, controller, None),
                 ("", b"", controller, "missing Flutter plugin registrant"),
                 ("android.permission.SYSTEM_ALERT_WINDOW", b"", controller, "host permission"),
+                ("android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION", registrant, controller, "foreground permissions"),
+                ("android.permission.FOREGROUND_SERVICE_MICROPHONE", registrant, controller, "foreground permissions"),
+                ('.MainService"', registrant, controller, "host component"),
                 ("", b"Landroid/accessibilityservice/AccessibilityService;", controller, "classes2.dex"),
                 ("", registrant, controller + b"Java_ffi_FFI_startServer T 110 4\n", "lib/x86_64.*startServer"),
                 ("", registrant, controller + b"Java_ffi_FFI_setInputServiceOpen T 110 4\n", "unexpected JNI.*setInputServiceOpen"),
@@ -101,7 +112,7 @@ class ForkReleaseTests(unittest.TestCase):
                 ("", registrant, controller.replace(b"Java_ffi_FFI_onAppStart T 100 4\n", b""), "missing JNI.*onAppStart"),
                 ("", registrant, controller.replace(b"onAppStart T", b"onAppStart D"), "missing JNI.*onAppStart"),
             ]:
-                with self.subTest(error=error), patch.object(release, "command", return_value=manifest):
+                with self.subTest(error=error), patch.object(release, "command", return_value=session + manifest):
                     with zipfile.ZipFile(apk, "w") as package:
                         package.writestr("classes.dex", b"")
                         package.writestr("classes2.dex", dex)

@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">GxDesk</string>
+    <string name="remote_session_channel">Remote desktop sessions</string>
+    <string name="remote_session_active">Remote desktop connected</string>
+    <string name="remote_session_open">Tap to return to the session</string>
+    <string name="remote_session_disconnect">Disconnect</string>
 </resources>

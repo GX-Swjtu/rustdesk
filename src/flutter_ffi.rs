@@ -3062,6 +3062,30 @@ mod android_activity {
     use hbb_common::log;
     use jni::{objects::JClass, JNIEnv};
 
+    /// The notification belongs only to the outgoing desktop session.
+    #[no_mangle]
+    pub extern "system" fn Java_ffi_FFI_disconnectRemoteSession(
+        mut env: JNIEnv,
+        _instance: jni::objects::JObject,
+        id: jni::objects::JString,
+    ) {
+        let Ok(id) = env.get_string(&id) else { return };
+        let Ok(id) = super::SessionID::parse_str(&String::from(id)) else {
+            return;
+        };
+        if let Some(session) = super::sessions::get_session_by_session_id(&id) {
+            if session.is_default() {
+                session
+                    .ui_handler
+                    .push_event::<&str>("close_connection", &[], &[]);
+                // While paused Flutter may defer disposing the route. Mark the
+                // stream closed before session_close removes its handler.
+                session.close_event_stream(id);
+                super::session_close(id);
+            }
+        }
+    }
+
     #[no_mangle]
     pub extern "system" fn Java_ffi_FFI_setActivityVisible(
         _env: JNIEnv,

@@ -16,6 +16,7 @@ TAG = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-gx\.([1-9]\d*)")
 # Review new ffi.FFI methods on upstream merges, even when both sides build.
 ANDROID_CONTROLLER_JNI = {
     "onAppStart", "initNativeP2p", "closeAllSessions", "setActivityVisible", "setDocumentLogsEnabled",
+    "disconnectRemoteSession",
     "onAudioFrameUpdate", "setFrameRawEnable", "setClipboardManager", "onClipboardUpdate",
 }
 ANDROID_HOST_COMPONENTS = (
@@ -154,10 +155,19 @@ def verify_android_controller(apk, build_tools):
     # Check the merged manifest, including permissions introduced by Flutter plugins.
     manifest = command(str(build_tools / "aapt"), "dump", "xmltree", str(apk), "AndroidManifest.xml")
     for name in ("BIND_ACCESSIBILITY_SERVICE", "RECEIVE_BOOT_COMPLETED", "SYSTEM_ALERT_WINDOW",
-                 "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "FOREGROUND_SERVICE", "MANAGE_EXTERNAL_STORAGE",
-                 "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "POST_NOTIFICATIONS"):
+                 "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "MANAGE_EXTERNAL_STORAGE",
+                 "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"):
         if "android.permission." + name in manifest:
             raise ValueError(f"{apk.name}: unexpected host permission {name}")
+    foreground = set(re.findall(r"android\.permission\.(FOREGROUND_SERVICE\w*)", manifest))
+    expected = {"FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE"}
+    if foreground != expected:
+        raise ValueError(f"{apk.name}: unexpected foreground permissions {sorted(foreground ^ expected)}")
+    for name in ("POST_NOTIFICATIONS", "CHANGE_NETWORK_STATE"):
+        if "android.permission." + name not in manifest:
+            raise ValueError(f"{apk.name}: missing session permission {name}")
+    if ".RemoteSessionService\"" not in manifest:
+        raise ValueError(f"{apk.name}: missing outgoing session service")
     for component in ANDROID_HOST_COMPONENTS:
         if f".{component}\"" in manifest:
             raise ValueError(f"{apk.name}: unexpected host component {component}")

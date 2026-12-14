@@ -17,6 +17,7 @@ object FFI {
     external fun onAudioFrameUpdate(buf: ByteBuffer)
     external fun closeAllSessions()
     external fun setActivityVisible(visible: Boolean)
+    external fun disconnectRemoteSession(sessionId: String)
     external fun initNativeP2p(ctx: Context)
     @androidx.annotation.Keep
     fun nativeP2pInterfaces(ctx: Context): String =
