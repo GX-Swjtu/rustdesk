@@ -409,6 +409,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
           bind.mainGetLocalOption(key: kOptionEnableConfirmClosingTabs))) {
         res = true;
       } else {
+        if (isWindows) await WindowController.fromWindowId(windowId()).focus();
         res = await closeConfirmDialog();
       }
       if (res) {
@@ -438,6 +439,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
       final screenRect = parseParamScreenRect(args);
       final prePeerCount = tabController.length;
       Future.delayed(Duration.zero, () async {
+        if (!mounted || tabController.widget(id) == null) return;
         if (stateGlobal.fullscreen.isTrue) {
           await WindowController.fromWindowId(windowId()).setFullscreen(false);
           stateGlobal.setFullscreen(false, procWnd: false);
@@ -445,6 +447,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
         await setNewConnectWindowFrame(windowId(), id!, prePeerCount,
             WindowType.RemoteDesktop, display, screenRect);
         Future.delayed(Duration(milliseconds: isWindows ? 100 : 0), () async {
+          if (!mounted || tabController.widget(id) == null) return;
           await windowOnTop(windowId());
         });
       });

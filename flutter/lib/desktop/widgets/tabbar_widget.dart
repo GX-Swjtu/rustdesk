@@ -447,12 +447,22 @@ class _DesktopTabState extends State<DesktopTab>
       if (controller.length != 0) {
         debugPrint("close not empty multiwindow from taskbar");
         if (isWindows) {
-          await windowController.show();
-          await windowController.focus();
+          // ShowWindowAsync and the restore posted by focus() can run after
+          // hide(), bringing back an empty black remote window.
+          // The remote page brings itself forward only for a real prompt.
+          if (tabType != DesktopTabType.remoteScreen) {
+            await windowController.show();
+            await windowController.focus();
+          }
           final res = await onWindowCloseButton?.call() ?? true;
           if (!res) return;
         }
-        controller.clear();
+        if (controller.length != 0) controller.clear();
+        if (isWindows && tabType == DesktopTabType.remoteScreen) {
+          // A minimized Flutter window stops scheduling frames. Dispose the
+          // removed RemotePages (and close their sessions) even while hidden.
+          WidgetsBinding.instance.scheduleForcedFrame();
+        }
       }
       await windowController.hide();
       await rustDeskWinManager

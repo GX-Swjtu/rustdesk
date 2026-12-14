@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:bot_toast/bot_toast.dart';
+import 'package:desktop_multi_window/desktop_multi_window.dart' show WindowController;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
+import 'package:flutter_hbb/main.dart' show kWindowId;
 import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/peer_tab_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -1656,6 +1658,9 @@ Future<bool?> _showConnEndAuditDialogCloseCanceled({
   final showDialog = allowAskForNoteAtEndOfConnection(ffi, closedByControlling);
   if (!showDialog) {
     return false;
+  }
+  if (isWindows && closedByControlling && kWindowId != null) {
+    await WindowController.fromWindowId(kWindowId!).focus();
   }
   ffi.dialogManager.dismissAll();
 
