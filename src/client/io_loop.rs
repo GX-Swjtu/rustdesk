@@ -107,6 +107,8 @@ pub struct Remote<T: InvokeUiSession> {
     // The connection loop clears this when handling its result or a live clipboard update.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     initial_clipboard_pending: bool,
+    #[cfg(windows)]
+    last_wps_copy: Option<crate::clipboard::wps::SentCells>,
     first_frame: bool,
     #[cfg(any(target_os = "windows", feature = "unix-file-copy-paste"))]
     client_conn_id: i32, // used for file clipboard
@@ -159,6 +161,8 @@ impl<T: InvokeUiSession> Remote<T> {
             is_connected: false,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             initial_clipboard_pending: false,
+            #[cfg(windows)]
+            last_wps_copy: None,
             first_frame: false,
             #[cfg(any(target_os = "windows", feature = "unix-file-copy-paste"))]
             client_conn_id: 0,
@@ -853,6 +857,10 @@ impl<T: InvokeUiSession> Remote<T> {
                     return true;
                 }
                 if let Some(msg) = msg {
+                    #[cfg(windows)]
+                    {
+                        self.last_wps_copy = crate::clipboard::wps::SentCells::sent(&msg);
+                    }
                     allow_err!(peer.send(&msg).await);
                 }
             }
@@ -879,6 +887,10 @@ impl<T: InvokeUiSession> Remote<T> {
                     #[cfg(not(any(target_os = "android", target_os = "ios")))]
                     Some(message::Union::Clipboard(_)) | Some(message::Union::MultiClipboards(_)) => {
                         self.initial_clipboard_pending = false;
+                        #[cfg(windows)]
+                        {
+                            self.last_wps_copy = crate::clipboard::wps::SentCells::sent(&msg);
+                        }
                     }
                     #[cfg(not(any(target_os = "android", target_os = "ios")))]
                     Some(message::Union::Cliprdr(clip))
@@ -1921,6 +1933,14 @@ impl<T: InvokeUiSession> Remote<T> {
                         !lc.disable_clipboard.v && !lc.view_only.v
                     };
                     if clipboard_allowed {
+                        #[cfg(windows)]
+                        if self
+                            .last_wps_copy
+                            .as_ref()
+                            .is_some_and(|copy| copy.echoed(std::slice::from_ref(&cb)))
+                        {
+                            return true;
+                        }
                         #[cfg(all(
                             feature = "flutter",
                             not(any(target_os = "android", target_os = "ios"))
@@ -1959,6 +1979,14 @@ impl<T: InvokeUiSession> Remote<T> {
                         !lc.disable_clipboard.v && !lc.view_only.v
                     };
                     if clipboard_allowed {
+                        #[cfg(windows)]
+                        if self
+                            .last_wps_copy
+                            .as_ref()
+                            .is_some_and(|copy| copy.echoed(&_mcb.clipboards))
+                        {
+                            return true;
+                        }
                         #[cfg(all(
                             feature = "flutter",
                             not(any(target_os = "android", target_os = "ios"))
