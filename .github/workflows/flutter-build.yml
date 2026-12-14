@@ -1810,6 +1810,10 @@ jobs:
           name: librustdesk.so.${{ matrix.job.target }}
           path: ./target/${{ matrix.job.target }}/release/liblibrustdesk.so
 
+      - name: Use Google's Maven Central mirror for Flutter and Android
+        if: inputs.fork-release != ''
+        run: install -Dm644 .github/scripts/android-central.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/gx-central.init.gradle"
+
       - name: Build rustdesk
         shell: bash
         env:
@@ -2041,6 +2045,10 @@ jobs:
         with:
           ndk-version: ${{ env.NDK_VERSION }}
           add-to-path: true
+
+      - name: Use Google's Maven Central mirror for Flutter and Android
+        if: inputs.fork-release != ''
+        run: install -Dm644 .github/scripts/android-central.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/gx-central.init.gradle"
 
       - name: Build rustdesk
         shell: bash

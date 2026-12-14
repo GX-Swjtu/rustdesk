@@ -1,0 +1,19 @@
+// Flutter's included Gradle build resolves its own classpath from settings.
+// Project repositories alone cannot redirect those downloads on shared runners.
+def useCentralMirror = { repositories ->
+    repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).all { repo ->
+        if (repo.url?.host in ['repo.maven.apache.org', 'repo1.maven.org', 'jcenter.bintray.com']) {
+            repo.url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+        }
+    }
+}
+
+beforeSettings { settings ->
+    useCentralMirror(settings.pluginManagement.repositories)
+    useCentralMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+beforeProject { project ->
+    useCentralMirror(project.buildscript.repositories)
+    useCentralMirror(project.repositories)
+}
