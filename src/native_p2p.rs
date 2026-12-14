@@ -172,7 +172,10 @@ async fn accept(
         stream,
         peer,
         true,
-        crate::server::ConnectionMeta::default(),
+        crate::server::ConnectionMeta {
+            is_kcp: true,
+            ..Default::default()
+        },
     )
     .await;
     kcp.close_native().await;

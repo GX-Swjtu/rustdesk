@@ -122,7 +122,7 @@ def required_assets(tag):
     suffixes = [
         "x86_64.exe", "x86_64.msi", "aarch64.exe", "aarch64.msi", "x86-sciter.exe",
         "x86_64.dmg", "aarch64.dmg", "aarch64.apk", "armv7.apk", "x86_64.apk", "universal.apk",
-        "x86_64.deb", "aarch64.deb", "armv7-sciter.deb", "x86_64-sciter.deb",
+        "x86_64.deb", "aarch64.deb", "riscv64.deb", "armv7-sciter.deb", "x86_64-sciter.deb",
         "x86_64.AppImage", "aarch64.AppImage", "x86_64.flatpak", "aarch64.flatpak",
         "x86_64-sciter.flatpak", "ios-unsigned.xcarchive.zip", "unsigned.tar.gz",
         f"{revision}-x86_64.pkg.tar.zst",
@@ -130,7 +130,7 @@ def required_assets(tag):
         f"{revision}.gx.x86_64-suse.rpm", f"{revision}.gx.aarch64-suse.rpm",
     ]
     return {f"rustdesk-{tag}-{suffix}" for suffix in suffixes} | {
-        f"rustdesk-unattended-wayland-{tag}-x86_64.deb", "rustdesk.sbom.json",
+        "rustdesk.sbom.json",
     } | suite.required_assets(tag)
 
 
@@ -178,7 +178,8 @@ def verify_android_controller(apk, build_tools):
                 raise ValueError(f"{apk.name}: missing Rust library alongside {path}")
         for path in libraries:
             library = package.read(path)
-            for symbol in (b"startServer", b"startService", b"onVideoFrameUpdate", b"refreshScreen"):
+            for symbol in (b"startServer", b"startService", b"onVideoFrameUpdate", b"refreshScreen",
+                           b"setInputServiceOpen"):
                 if b"Java_ffi_FFI_" + symbol + b"\0" in library:
                     raise ValueError(f"{apk.name}: {path} exports host JNI {symbol!r}")
             if b"Java_ffi_FFI_initNativeP2p\0" not in library:

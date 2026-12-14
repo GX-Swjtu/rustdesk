@@ -22,4 +22,5 @@ object FFI {
         com.carriez.flutter_hbb.NativeP2pNetwork.interfaces(ctx)
     external fun setFrameRawEnable(name: String, value: Boolean)
     external fun onClipboardUpdate(clips: ByteBuffer)
+    external fun setDocumentLogsEnabled(enabled: Boolean)
 }

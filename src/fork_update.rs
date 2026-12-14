@@ -163,7 +163,7 @@ fn update_url(release: &Release, current: &str, platform: &str, arch: &str) -> O
         ("windows", "x86") => "-x86-sciter.exe".to_owned(),
         ("windows", "x86_64" | "aarch64") => format!("-{arch}.exe"),
         ("macos", "x86_64" | "aarch64") => format!("-{arch}.dmg"),
-        ("linux", "x86_64" | "aarch64") => format!("-{arch}.deb"),
+        ("linux", "x86_64" | "aarch64" | "riscv64") => format!("-{arch}.deb"),
         ("linux", "arm") => "-armv7-sciter.deb".to_owned(),
         ("android", _) => "-universal.apk".to_owned(),
         _ => return None,

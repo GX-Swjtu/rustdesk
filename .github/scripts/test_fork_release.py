@@ -69,6 +69,7 @@ class ForkReleaseTests(unittest.TestCase):
                 ("android.permission.SYSTEM_ALERT_WINDOW", b"", p2p, "host permission"),
                 ("", b"Landroid/accessibilityservice/AccessibilityService;", p2p, "classes2.dex"),
                 ("", registrant, p2p + b"Java_ffi_FFI_startServer\0", "lib/x86_64"),
+                ("", registrant, p2p + b"Java_ffi_FFI_setInputServiceOpen\0", "lib/x86_64"),
             ]:
                 with self.subTest(error=error), patch.object(release, "command", return_value=manifest):
                     with zipfile.ZipFile(apk, "w") as package:
@@ -88,14 +89,14 @@ class ForkReleaseTests(unittest.TestCase):
         suffixes = [
             "x86_64.exe", "x86_64.msi", "aarch64.exe", "aarch64.msi", "x86-sciter.exe",
             "x86_64.dmg", "aarch64.dmg", "aarch64.apk", "armv7.apk", "x86_64.apk", "universal.apk",
-            "x86_64.deb", "aarch64.deb", "armv7-sciter.deb", "x86_64-sciter.deb",
+            "x86_64.deb", "aarch64.deb", "riscv64.deb", "armv7-sciter.deb", "x86_64-sciter.deb",
             "x86_64.AppImage", "aarch64.AppImage", "x86_64.flatpak", "aarch64.flatpak",
             "x86_64-sciter.flatpak", "ios-unsigned.xcarchive.zip", "unsigned.tar.gz",
             "3-x86_64.pkg.tar.zst", "3.gx.x86_64.rpm", "3.gx.aarch64.rpm",
             "3.gx.x86_64-suse.rpm", "3.gx.aarch64-suse.rpm",
         ]
         names = [f"rustdesk-{tag}-{suffix}" for suffix in suffixes]
-        names += [f"rustdesk-unattended-wayland-{tag}-x86_64.deb", "rustdesk.sbom.json"]
+        names.append("rustdesk.sbom.json")
         lock = release.suite.load()
         for component, targets in [("server", ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]),
                                    ("account", ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-apple-darwin"])]:

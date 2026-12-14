@@ -138,7 +138,7 @@ class ServerModel with ChangeNotifier {
     if (isAndroid && bind.isOutgoingOnly()) return;
 
     /*
-    // initital _hideCm at startup
+    // initial _hideCm at startup
     final verificationMethod =
         bind.mainGetOptionSync(key: kOptionVerificationMethod);
     final approveMode = bind.mainGetOptionSync(key: kOptionApproveMode);
@@ -192,8 +192,8 @@ class ServerModel with ChangeNotifier {
       });
     }
 
-    // Initial keyboard status is off on mobile
-    if (isMobile) {
+    // Initial keyboard status is off on iOS; Android syncs it from InputService natively.
+    if (isIOS) {
       bind.mainSetOption(key: kOptionEnableKeyboard, value: 'N');
     }
   }
