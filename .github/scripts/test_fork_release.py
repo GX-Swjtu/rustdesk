@@ -32,7 +32,7 @@ class ForkReleaseTests(unittest.TestCase):
                 shutil.copyfile(release.ROOT / name, target)
             base = release.package_version()
             tag = base + "-gx.2"
-            with patch.object(release, "ROOT", root), patch.dict(os.environ, {"GITHUB_JOB": "build-rustdesk-android"}):
+            with patch.object(release, "ROOT", root), patch.object(os, "environ", {"GITHUB_JOB": "build-rustdesk-android"}):
                 release.prepare(tag)
                 self.assertEqual(release.package_version(), base)
                 self.assertEqual((root / "res/fork-version").read_text(encoding="utf-8").strip(), tag)
@@ -52,7 +52,7 @@ class ForkReleaseTests(unittest.TestCase):
     def test_apk_architecture_offsets_cannot_break_universal_upgrades(self):
         tag = "1.5.1-gx.2"
         expected = release.parse_tag(tag)[2]
-        with patch.dict(os.environ, {"ANDROID_HOME": "/sdk", "ANDROID_SIGN_TOOL_VERSION": "36.0.0"}):
+        with patch.object(os, "environ", {"ANDROID_HOME": "/sdk", "ANDROID_SIGN_TOOL_VERSION": "36.0.0"}):
             for offset in [1000, 2000, 4000]:
                 with patch.object(release, "command", return_value=f"package: name='rustdesk' versionCode='{expected + offset}'"), self.assertRaises(ValueError):
                     release.verify_apk(tag, Path("arm.apk"))
@@ -86,7 +86,7 @@ class ForkReleaseTests(unittest.TestCase):
         self.assertCountEqual(exports, release.ANDROID_CONTROLLER_JNI, "Check Rust JNI exports")
 
     def test_android_controller_checks_all_dex_files_and_native_libraries(self):
-        controller = b"".join(f"Java_ffi_FFI_{method}\0".encode() for method in release.ANDROID_CONTROLLER_JNI)
+        controller = b"".join(f"Java_ffi_FFI_{method} T 100 4\n".encode() for method in release.ANDROID_CONTROLLER_JNI)
         registrant = b"Lio/flutter/plugins/GeneratedPluginRegistrant;"
         with tempfile.TemporaryDirectory() as directory:
             apk = Path(directory) / "universal.apk"
@@ -95,10 +95,11 @@ class ForkReleaseTests(unittest.TestCase):
                 ("", b"", controller, "missing Flutter plugin registrant"),
                 ("android.permission.SYSTEM_ALERT_WINDOW", b"", controller, "host permission"),
                 ("", b"Landroid/accessibilityservice/AccessibilityService;", controller, "classes2.dex"),
-                ("", registrant, controller + b"Java_ffi_FFI_startServer\0", "lib/x86_64.*startServer"),
-                ("", registrant, controller + b"Java_ffi_FFI_setInputServiceOpen\0", "unexpected JNI.*setInputServiceOpen"),
-                ("", registrant, controller + b"Java_ffi_FFI_newHostMethod\0", "unexpected JNI.*newHostMethod"),
-                ("", registrant, controller.replace(b"Java_ffi_FFI_onAppStart\0", b""), "missing JNI.*onAppStart"),
+                ("", registrant, controller + b"Java_ffi_FFI_startServer T 110 4\n", "lib/x86_64.*startServer"),
+                ("", registrant, controller + b"Java_ffi_FFI_setInputServiceOpen T 110 4\n", "unexpected JNI.*setInputServiceOpen"),
+                ("", registrant, controller + b"Java_ffi_FFI_newHostMethod T 110 4\n", "unexpected JNI.*newHostMethod"),
+                ("", registrant, controller.replace(b"Java_ffi_FFI_onAppStart T 100 4\n", b""), "missing JNI.*onAppStart"),
+                ("", registrant, controller.replace(b"onAppStart T", b"onAppStart D"), "missing JNI.*onAppStart"),
             ]:
                 with self.subTest(error=error), patch.object(release, "command", return_value=manifest):
                     with zipfile.ZipFile(apk, "w") as package:
@@ -106,11 +107,12 @@ class ForkReleaseTests(unittest.TestCase):
                         package.writestr("classes2.dex", dex)
                         package.writestr("lib/arm64-v8a/librustdesk.so", controller)
                         package.writestr("lib/x86_64/librustdesk.so", native)
-                    if error:
-                        with self.assertRaisesRegex(ValueError, error):
+                    with patch.object(release.subprocess, "check_output", side_effect=lambda args, input: input):
+                        if error:
+                            with self.assertRaisesRegex(ValueError, error):
+                                release.verify_android_controller(apk, Path("/sdk"))
+                        else:
                             release.verify_android_controller(apk, Path("/sdk"))
-                    else:
-                        release.verify_android_controller(apk, Path("/sdk"))
 
     def test_finalization_requires_every_build_output_before_writing_completion_marker(self):
         tag = "1.5.1-gx.3"

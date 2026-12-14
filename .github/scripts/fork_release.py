@@ -183,9 +183,16 @@ def verify_android_controller(apk, build_tools):
         for path in package.namelist():
             if path.endswith("/libflutter.so") and path.replace("/libflutter.so", "/librustdesk.so") not in libraries:
                 raise ValueError(f"{apk.name}: missing Rust library alongside {path}")
+        nm = "llvm-nm.exe" if os.name == "nt" else "llvm-nm"
+        if ndk := os.environ.get("ANDROID_NDK_HOME"):
+            nm = next(Path(ndk).glob(f"toolchains/llvm/prebuilt/*/bin/{nm}"), nm)
         for path in libraries:
-            library = package.read(path)
-            methods = {name.decode("ascii") for name in re.findall(rb"Java_ffi_FFI_(\w+)\0", library)}
+            # JNI resolves exported functions, not strings or local symbols in the ELF.
+            symbols = subprocess.check_output(
+                [nm, "-D", "--defined-only", "--extern-only", "--format=posix", "-"],
+                input=package.read(path),
+            )
+            methods = {name.decode("ascii") for name in re.findall(rb"^Java_ffi_FFI_(\w+) [TW] ", symbols, re.M)}
             if methods != ANDROID_CONTROLLER_JNI:
                 raise ValueError(f"{apk.name}: {path} unexpected JNI {sorted(methods - ANDROID_CONTROLLER_JNI)}, "
                                  f"missing JNI {sorted(ANDROID_CONTROLLER_JNI - methods)}")
